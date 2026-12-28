@@ -143,6 +143,17 @@ button.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--
 #controls > .group { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; height: 100%; }
 #controls > .group.ap-g-text { grid-column: 1 / -1; order: 10; }
 #controls .ap-g-text .editor { min-height: 160px; }
+.ap-rte { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.ap-rte .ap-bar { gap: 4px 0; padding: 6px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+.ap-rte .ap-linkform { padding: 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.ap-rte .ap-linkform[hidden] { display: none; }
+.ap-rte .ap-linkform input[type="text"] { flex: 1 1 140px; width: auto; }
+.ap-rte .editor { border: 0; border-radius: 0; }
+.ap-grp { display: inline-flex; gap: 3px; align-items: center; padding: 0 6px; border-right: 1px solid var(--line); }
+.ap-grp:last-child { border-right: 0; }
+.ap-bar select { width: auto; padding: 3px 6px; }
+.ap-bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.editor ul ul, .editor ol ol, .editor ul ol, .editor ol ul { margin-top: 2px; margin-bottom: 2px; }
 @media (min-width: 900px) { #controls > .group.ap-g-icon { grid-column: span 2; } #controls .ap-g-icon .icon-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); } }
 #circle-wrap .he-sub { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 #icon-grid .icon-tile[data-name="__circle"] { color: #fff; background: linear-gradient(135deg, #00194A, #005EFF); font-weight: 600; }
@@ -157,7 +168,7 @@ header h1 .ver { display: inline-block; margin-left: 8px; padding: 2px 9px; bord
 <body>
 <div class="wrap">
   <header>
-    <h1>Alert Panel Builder <span class="ver" id="app-version" title="Version, deploy date, build number and commit">v1.7.0<span id="app-build"> &middot; __BUILD_INFO__</span></span></h1>
+    <h1>Alert Panel Builder <span class="ver" id="app-version" title="Version, deploy date, build number and commit">v1.8.0<span id="app-build"> &middot; __BUILD_INFO__</span></span></h1>
     <p>Tools for the Bridgeton Strong site: a gradient alert panel for a content web part, the header message script, and a message bar above the site header. Sample text is a placeholder to replace.</p>
   </header>
 
@@ -257,22 +268,44 @@ header h1 .ver { display: inline-block; margin-left: 8px; padding: 2px 9px; bord
         <label class="check"><input type="checkbox" id="hgrad"> Use the border gradient on the heading text</label>
         <div class="field">
           <span class="lbl" id="body-lbl">Body text</span>
-          <div class="toolbar" role="toolbar" aria-label="Text formatting">
-            <button type="button" data-cmd="bold" title="Bold" aria-label="Bold"><b>B</b></button>
-            <button type="button" data-cmd="italic" title="Italic" aria-label="Italic"><i>I</i></button>
-            <button type="button" data-cmd="underline" title="Underline" aria-label="Underline"><u>U</u></button>
-            <button type="button" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">&bull; List</button>
-            <button type="button" data-cmd="removeFormat" title="Clear formatting on the selection" aria-label="Clear formatting">Clear</button>
+          <div class="ap-rte">
+          <div class="toolbar ap-bar" role="toolbar" aria-label="Text formatting" id="ap-bar">
+            <span class="ap-grp">
+              <button type="button" data-cmd="undo" title="Undo (Ctrl+Z)" aria-label="Undo">&#8630;</button>
+              <button type="button" data-cmd="redo" title="Redo (Ctrl+Y)" aria-label="Redo">&#8631;</button>
+            </span>
+            <span class="ap-grp">
+              <button type="button" data-cmd="bold" data-state="1" title="Bold (Ctrl+B)" aria-label="Bold" aria-pressed="false"><b>B</b></button>
+              <button type="button" data-cmd="italic" data-state="1" title="Italic (Ctrl+I)" aria-label="Italic" aria-pressed="false"><i>I</i></button>
+              <button type="button" data-cmd="underline" data-state="1" title="Underline (Ctrl+U)" aria-label="Underline" aria-pressed="false"><u>U</u></button>
+              <button type="button" data-cmd="strikeThrough" data-state="1" title="Strikethrough" aria-label="Strikethrough" aria-pressed="false"><s>S</s></button>
+            </span>
+            <span class="ap-grp">
+              <button type="button" data-cmd="insertUnorderedList" data-state="1" title="Bulleted list" aria-label="Bulleted list" aria-pressed="false">&bull;&#8201;List</button>
+              <button type="button" data-cmd="insertOrderedList" data-state="1" title="Numbered list" aria-label="Numbered list" aria-pressed="false">1.&#8201;List</button>
+              <button type="button" data-list="outdent" title="Decrease indent (Shift+Tab in a list)" aria-label="Decrease list indent">&#8676;</button>
+              <button type="button" data-list="indent" title="Increase indent: makes a sub-list (Tab in a list)" aria-label="Increase list indent">&#8677;</button>
+              <select id="ap-liststyle" aria-label="List style" title="Bullet or number style for the list the cursor is in" disabled>
+                <option value="">List style</option>
+              </select>
+            </span>
+            <span class="ap-grp">
+              <button type="button" id="ap-link-btn" title="Add or edit a link (Ctrl+K)" aria-label="Link" aria-expanded="false" aria-controls="ap-linkform">&#128279;&#8201;Link</button>
+              <button type="button" id="link-remove" title="Remove link" aria-label="Remove link">Unlink</button>
+            </span>
+            <span class="ap-grp" role="group" aria-label="Text color">
+              <span class="swatches" id="swatches"></span>
+              <input type="color" id="tc" value="#005eff" aria-label="Custom text color" title="Custom color for the selected text">
+            </span>
+            <span class="ap-grp">
+              <button type="button" data-cmd="removeFormat" title="Clear formatting on the selection" aria-label="Clear formatting">Clear</button>
+            </span>
           </div>
-          <div class="toolbar" role="group" aria-label="Text color">
-            <span class="lbl">Color</span>
-            <span class="swatches" id="swatches"></span>
-            <input type="color" id="tc" value="#005eff" aria-label="Custom text color" title="Custom color for the selected text">
-          </div>
-          <div class="toolbar" role="group" aria-label="Link">
-            <input type="url" id="linkurl" placeholder="https://… (select text first)" aria-label="Link address">
-            <button type="button" id="link-add">Add link</button>
-            <button type="button" id="link-remove">Remove link</button>
+          <div class="toolbar ap-linkform" id="ap-linkform" role="group" aria-label="Link" hidden>
+            <input type="url" id="linkurl" placeholder="https://…" aria-label="Link address">
+            <input type="text" id="linktext" placeholder="Text to show (optional)" aria-label="Link text">
+            <button type="button" id="link-add" class="primary">Add link</button>
+            <button type="button" id="link-cancel">Cancel</button>
           </div>
           <div class="toolbar he-comp-bar" role="toolbar" aria-label="Insert components into the body text" id="ap-comp-bar">
             <span class="lbl">Insert</span>
@@ -296,7 +329,8 @@ header h1 .ver { display: inline-block; margin-left: 8px; padding: 2px 9px; bord
             <p class="note">Edit the text right in the editor. To change colors or the icon, insert a new one and remove this one.</p>
           </div>
           <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="body-lbl" spellcheck="true"></div>
-          <p class="note" id="editor-note">Select text, then use the toolbar. Press Enter for a new line.</p>
+          </div>
+          <p class="note" id="editor-note">Type and format like a word processor. Press Enter for a new line or list item, Tab or Shift+Tab to change a list level, and Ctrl+K for a link. Pasted text from Word or Outlook keeps its bold, lists and links.</p>
         </div>
         <div class="field narrow"><label for="bsize">Body px</label><input type="number" id="bsize" min="10" max="32" value="14"></div>
       </div>
@@ -1245,6 +1279,17 @@ window.SPComponentKit = function (cfg) {
     if (/^www\./i.test(h)) return 'https://' + h;
     return null;
   }
+  function closestList(n) {
+    var ed = $('editor');
+    while (n && n !== ed) { if (n.nodeType === 1 && /^(UL|OL)$/.test(n.nodeName)) return n; n = n.parentNode; }
+    return null;
+  }
+  // Bullets go dot, circle, square by level; numbers go 1, a, i. Written out so SharePoint's CSS can't reset them.
+  function defaultListType(list) {
+    var depth = 0, p = closestList(list.parentNode);
+    while (p) { depth++; p = closestList(p.parentNode); }
+    return list.nodeName === 'OL' ? ['decimal', 'lower-alpha', 'lower-roman'][depth % 3] : ['disc', 'circle', 'square'][depth % 3];
+  }
   function isBlock(n) { return n && n.nodeType === 1 && /^(DIV|P|UL|OL|LI|BLOCKQUOTE|H[1-6])$/.test(n.nodeName); }
 
   // Turns the editor contents into clean, inline-styled HTML for SharePoint.
@@ -1281,6 +1326,7 @@ window.SPComponentKit = function (cfg) {
           var inner = kids(n, ctx2);
           if (col && col !== ctx.color) inner = '<span style="color:' + col + ';">' + inner + '</span>';
           if (/underline/.test((st.textDecoration || '') + (st.textDecorationLine || ''))) inner = '<u>' + inner + '</u>';
+          if (/line-through/.test((st.textDecoration || '') + (st.textDecorationLine || ''))) inner = '<s>' + inner + '</s>';
           if (st.fontStyle === 'italic') inner = '<i>' + inner + '</i>';
           if (st.fontWeight === 'bold' || parseInt(st.fontWeight, 10) >= 600) inner = '<b>' + inner + '</b>';
           return inner;
@@ -1295,8 +1341,30 @@ window.SPComponentKit = function (cfg) {
           return '<a href="' + esc(href) + '"' + (newTab ? ' target="_blank" rel="noopener noreferrer"' : '') +
             ' style="color:' + acol + '; text-decoration:underline;">' + content + '</a>';
         }
-        case 'ul': case 'ol':
-          return '<' + t + ' style="margin:6px 0 6px 22px; padding:0;">' + kids(n, ctx) + '</' + t + '>';
+        case 's': case 'strike': case 'del': {
+          var scol = colorOf(n), sctx = scol ? { color: scol, explicit: true } : ctx;
+          var sin = kids(n, sctx);
+          if (scol && scol !== ctx.color) sin = '<span style="color:' + scol + ';">' + sin + '</span>';
+          return '<s>' + sin + '</s>';
+        }
+        case 'ul': case 'ol': {
+          // A sub-list the browser placed straight inside the list goes into the item above it, as valid HTML
+          var items = [];
+          n.childNodes.forEach(function (c) {
+            if (c.nodeType === 1 && /^(UL|OL)$/.test(c.nodeName) && items.length && items[items.length - 1].li) {
+              items[items.length - 1].html += ser(c, ctx);
+            } else if (c.nodeType === 1 && c.nodeName === 'LI') {
+              items.push({ li: true, html: kids(c, ctx) });
+            } else {
+              var x = ser(c, ctx);
+              if (x.replace(/&nbsp;|\s/g, '')) items.push({ li: true, html: x });
+            }
+          });
+          var nested = !!closestList(n.parentNode);
+          var lst = n.style.listStyleType || defaultListType(n);
+          return '<' + t + ' style="margin:' + (nested ? '2px 0 2px' : '6px 0 6px') + ' 22px; padding:0; list-style-type:' + lst + ';">' +
+            items.map(function (it) { return '<li style="margin:2px 0;">' + it.html.replace(/(<br>)+$/, '') + '</li>'; }).join('') + '</' + t + '>';
+        }
         case 'li': return '<li style="margin:2px 0;">' + kids(n, ctx) + '</li>';
         case 'div': case 'p': {
           c = kids(n, ctx);
@@ -1379,34 +1447,102 @@ window.SPComponentKit = function (cfg) {
 
   (function setupEditor() {
     var ed = $('editor'), note = $('editor-note'), saved = null;
-    var HINT = 'Select text, then use the toolbar. Press Enter for a new line.';
+    var HINT = note.textContent;
     ed.innerHTML = 'Effective Wednesday, April 8th, when creating an Escalate to Dispatch (ETD), we will warm transfer the customer to the National Field Support (NFS) team using the number provided in the alert on the ETRD screen in Agent OS. <a href="https://example.com/more-info">Click here for more information.</a>';
+
+    var bar = $('ap-bar'), lform = $('ap-linkform'), lurl = $('linkurl'), ltext = $('linktext'), lbtn = $('ap-link-btn'), lsel = $('ap-liststyle');
+    var LIST_STYLES = {
+      UL: [['disc', '\u25CF Dot'], ['circle', '\u25CB Circle'], ['square', '\u25A0 Square']],
+      OL: [['decimal', '1, 2, 3'], ['lower-alpha', 'a, b, c'], ['upper-alpha', 'A, B, C'], ['lower-roman', 'i, ii, iii'], ['upper-roman', 'I, II, III']]
+    };
+
+    function inEd(n) { return n && ed.contains(n); }
+    function closestIn(n, re) {
+      while (n && n !== ed) { if (n.nodeType === 1 && re.test(n.nodeName)) return n; n = n.parentNode; }
+      return null;
+    }
+    function caretNode() { return saved ? saved.startContainer : null; }
+
+    // Toolbar buttons show which formats are on at the cursor, like a word processor
+    function syncState() {
+      bar.querySelectorAll('[data-state]').forEach(function (b) {
+        var on = false;
+        try { on = document.queryCommandState(b.getAttribute('data-cmd')); } catch (e) {}
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      var list = closestIn(caretNode(), /^(UL|OL)$/);
+      lsel.innerHTML = '';
+      if (!list) {
+        lsel.disabled = true;
+        lsel.add(new Option('List style', ''));
+      } else {
+        lsel.disabled = false;
+        var cur = list.style.listStyleType || defaultListType(list);
+        LIST_STYLES[list.nodeName].forEach(function (o) { lsel.add(new Option(o[1], o[0], false, o[0] === cur)); });
+      }
+      var a = closestIn(caretNode(), /^A$/);
+      lbtn.innerHTML = a ? '&#128279;&#8201;Edit link' : '&#128279;&#8201;Link';
+    }
 
     document.addEventListener('selectionchange', function () {
       var s = window.getSelection();
       if (!s || !s.rangeCount) return;
       var r = s.getRangeAt(0);
-      if (ed.contains(r.commonAncestorContainer)) saved = r.cloneRange();
+      if (inEd(r.commonAncestorContainer)) { saved = r.cloneRange(); syncState(); }
     });
     function restore() {
+      var s = window.getSelection();
+      // Already typing in the editor: use the live cursor (the saved one can lag a keystroke behind)
+      if (document.activeElement === ed && s.rangeCount && inEd(s.getRangeAt(0).commonAncestorContainer)) { saved = s.getRangeAt(0).cloneRange(); return s; }
       ed.focus();
-      if (saved) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(saved); }
+      if (saved) { s.removeAllRanges(); s.addRange(saved); }
       return window.getSelection();
+    }
+    function keep() {
+      var cur = window.getSelection();
+      if (cur && cur.rangeCount && inEd(cur.getRangeAt(0).commonAncestorContainer)) saved = cur.getRangeAt(0).cloneRange();
     }
     function say(msg) { note.textContent = msg || HINT; }
     function exec(cmd, val, css) {
       restore();
       try { document.execCommand('styleWithCSS', false, !!css); } catch (e) {}
       document.execCommand(cmd, false, val || null);
-      var cur = window.getSelection();
-      if (cur && cur.rangeCount && ed.contains(cur.getRangeAt(0).commonAncestorContainer)) saved = cur.getRangeAt(0).cloneRange();
+      keep();
       say();
+      syncState();
       render();
     }
 
-    document.querySelectorAll('[data-cmd]').forEach(function (b) {
-      b.addEventListener('mousedown', function (e) { e.preventDefault(); });
-      b.addEventListener('click', function () { exec(b.getAttribute('data-cmd')); });
+    // Indent and outdent only act on lists, so the output stays a simple panel (no stray blockquotes)
+    function listLevel(dir) {
+      restore();
+      if (!closestIn(window.getSelection().anchorNode, /^LI$/)) { say('Put the cursor in a bulleted or numbered list to change its level.'); return false; }
+      exec(dir);
+      return true;
+    }
+
+    bar.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cmd')) exec(b.getAttribute('data-cmd'));
+      else if (b.hasAttribute('data-list')) listLevel(b.getAttribute('data-list'));
+    });
+
+    lsel.addEventListener('change', function () {
+      var list = closestIn(caretNode(), /^(UL|OL)$/);
+      if (!list || !lsel.value) return;
+      list.style.listStyleType = lsel.value;
+      restore(); say(); render();
+    });
+
+    ed.addEventListener('keydown', function (e) {
+      if (e.key === 'Tab' && closestIn(window.getSelection().anchorNode, /^LI$/)) {
+        e.preventDefault();
+        listLevel(e.shiftKey ? 'outdent' : 'indent');
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault(); keep(); openLink();
+      }
     });
 
     var sw = $('swatches');
@@ -1420,32 +1556,99 @@ window.SPComponentKit = function (cfg) {
     });
     $('tc').addEventListener('change', function () { exec('foreColor', $('tc').value, true); });
 
-    $('link-add').addEventListener('click', function () {
-      var href = safeHref($('linkurl').value);
-      if (!href) { say('Enter a web address that starts with https://, http:// or mailto:.'); return; }
+    // Link form: opens under the toolbar, prefilled when the cursor is already in a link
+    function openLink() {
+      var a = closestIn(caretNode(), /^A$/);
+      var selText = saved && !saved.collapsed ? saved.toString() : '';
+      lurl.value = a ? (a.getAttribute('href') || '') : (/^(https?:\/\/|www\.|mailto:)/i.test(selText.trim()) ? selText.trim() : '');
+      ltext.value = a ? a.textContent : selText;
+      ltext.disabled = !a && !!selText;
+      ltext.title = ltext.disabled ? 'The selected text becomes the link' : '';
+      $('link-add').textContent = a ? 'Update link' : 'Add link';
+      lform.hidden = false; lbtn.setAttribute('aria-expanded', 'true');
+      lurl.focus(); lurl.select();
+    }
+    function closeLink(back) {
+      lform.hidden = true; lbtn.setAttribute('aria-expanded', 'false');
+      if (back) restore();
+    }
+    lbtn.addEventListener('click', function () { if (lform.hidden) openLink(); else closeLink(true); });
+    $('link-cancel').addEventListener('click', function () { closeLink(true); });
+    function applyLink() {
+      var href = safeHref(lurl.value);
+      if (!href) { say('Enter a web address that starts with https://, http://, www. or mailto:.'); lurl.focus(); return; }
+      var a = closestIn(caretNode(), /^A$/), txt = ltext.value.trim();
+      closeLink(false);
       var s = restore();
-      if (s.rangeCount && s.isCollapsed) {
-        var n = s.anchorNode, a = null;
-        while (n && n !== ed) { if (n.nodeName === 'A') { a = n; break; } n = n.parentNode; }
-        if (a) { a.setAttribute('href', href); say('Link updated.'); render(); return; }
-        say('Select the text you want to turn into a link first.');
-        return;
+      if (a) {
+        a.setAttribute('href', href);
+        if (txt && txt !== a.textContent) a.textContent = txt;
+        say('Link updated.'); render(); return;
       }
-      exec('createLink', href);
-      say('Link added.');
+      if (s.rangeCount && !s.isCollapsed) { exec('createLink', href); say('Link added.'); return; }
+      var link = document.createElement('a');
+      link.href = href; link.textContent = txt || lurl.value.trim();
+      var r = s.rangeCount ? s.getRangeAt(0) : null;
+      if (!r || !inEd(r.startContainer)) { r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); }
+      r.insertNode(link);
+      r.setStartAfter(link); r.collapse(true);
+      s.removeAllRanges(); s.addRange(r); saved = r.cloneRange();
+      say('Link added.'); syncState(); render();
+    }
+    $('link-add').addEventListener('click', applyLink);
+    [lurl, ltext].forEach(function (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); applyLink(); }
+        else if (e.key === 'Escape') { e.preventDefault(); closeLink(true); }
+      });
     });
     $('link-remove').addEventListener('click', function () {
       var s = restore();
       if (s.rangeCount && s.isCollapsed) {
-        var n = s.anchorNode;
-        while (n && n !== ed) {
-          if (n.nodeName === 'A') { var r = document.createRange(); r.selectNodeContents(n); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); break; }
-          n = n.parentNode;
-        }
+        var a = closestIn(s.anchorNode, /^A$/);
+        if (!a) { say('Put the cursor in a link, or select it, to remove it.'); return; }
+        var r = document.createRange(); r.selectNodeContents(a); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange();
       }
       exec('unlink');
     });
-    ed.addEventListener('input', render);
+
+    // Paste: keep bold, italic, underline, strikethrough, lists, links and line breaks; drop Word/Outlook styling
+    function cleanPaste(html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var KEEP = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', UL: 'ul', OL: 'ol', LI: 'li', BR: 'br', A: 'a' };
+      var BLOCK = /^(P|DIV|H[1-6]|BLOCKQUOTE|TR|PRE|SECTION|ARTICLE|HEADER|FOOTER)$/;
+      function walk(n) {
+        if (n.nodeType === 3) return esc(n.nodeValue.replace(/[\r\n]+/g, ' '));
+        if (n.nodeType !== 1 || /^(STYLE|SCRIPT|META|LINK|TITLE|HEAD|XML|O:P)$/.test(n.nodeName)) return '';
+        var inner = ''; n.childNodes.forEach(function (c) { inner += walk(c); });
+        var st = n.getAttribute('style') || '';
+        if (n.nodeName === 'SPAN') {
+          if (/font-weight\s*:\s*(bold|[6-9]00)/i.test(st)) inner = '<b>' + inner + '</b>';
+          if (/font-style\s*:\s*italic/i.test(st)) inner = '<i>' + inner + '</i>';
+          if (/text-decoration[^;]*underline/i.test(st)) inner = '<u>' + inner + '</u>';
+          if (/text-decoration[^;]*line-through/i.test(st)) inner = '<s>' + inner + '</s>';
+          return inner;
+        }
+        var t = KEEP[n.nodeName];
+        if (t === 'br') return '<br>';
+        if (t === 'a') { var h = safeHref(n.getAttribute('href')); return h ? '<a href="' + esc(h) + '">' + inner + '</a>' : inner; }
+        if (t) return '<' + t + '>' + inner + '</' + t + '>';
+        if (BLOCK.test(n.nodeName)) return inner.trim() ? '<div>' + inner + '</div>' : '';
+        return inner;
+      }
+      return walk(doc.body);
+    }
+    ed.addEventListener('paste', function (e) {
+      var cd = e.clipboardData; if (!cd) return;
+      e.preventDefault();
+      var h = cd.getData('text/html');
+      try { document.execCommand('styleWithCSS', false, false); } catch (x) {}
+      if (h) document.execCommand('insertHTML', false, cleanPaste(h));
+      else document.execCommand('insertText', false, cd.getData('text/plain'));
+      keep(); render();
+    });
+
+    ed.addEventListener('input', function () { syncState(); render(); });
     ed.addEventListener('blur', function () {});
     var apKit = SPComponentKit({ prefix: 'ap-', area: ed, say: say });
     circleEd = apKit.circleEditor($('circle-wrap'), 'hi', { size: 36, shadow: false, grad: 'g-hero-dark', icon: 'info' }, render);
