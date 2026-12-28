@@ -152,6 +152,7 @@ button.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--
 .ap-grp { display: inline-flex; gap: 3px; align-items: center; padding: 0 6px; border-right: 1px solid var(--line); }
 .ap-grp:last-child { border-right: 0; }
 .ap-bar select { width: auto; padding: 3px 6px; }
+.ap-bar #ap-fsize { width: 96px; }
 .ap-bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .editor ul ul, .editor ol ol, .editor ul ol, .editor ol ul { margin-top: 2px; margin-bottom: 2px; }
 @media (min-width: 900px) { #controls > .group.ap-g-icon { grid-column: span 2; } #controls .ap-g-icon .icon-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); } }
@@ -168,7 +169,7 @@ header h1 .ver { display: inline-block; margin-left: 8px; padding: 2px 9px; bord
 <body>
 <div class="wrap">
   <header>
-    <h1>Alert Panel Builder <span class="ver" id="app-version" title="Version, deploy date, build number and commit">v1.8.0<span id="app-build"> &middot; __BUILD_INFO__</span></span></h1>
+    <h1>Alert Panel Builder <span class="ver" id="app-version" title="Version, deploy date, build number and commit">v1.9.0<span id="app-build"> &middot; __BUILD_INFO__</span></span></h1>
     <p>Tools for the Bridgeton Strong site: a gradient alert panel for a content web part, the header message script, and a message bar above the site header. Sample text is a placeholder to replace.</p>
   </header>
 
@@ -279,6 +280,16 @@ header h1 .ver { display: inline-block; margin-left: 8px; padding: 2px 9px; bord
               <button type="button" data-cmd="italic" data-state="1" title="Italic (Ctrl+I)" aria-label="Italic" aria-pressed="false"><i>I</i></button>
               <button type="button" data-cmd="underline" data-state="1" title="Underline (Ctrl+U)" aria-label="Underline" aria-pressed="false"><u>U</u></button>
               <button type="button" data-cmd="strikeThrough" data-state="1" title="Strikethrough" aria-label="Strikethrough" aria-pressed="false"><s>S</s></button>
+            </span>
+            <span class="ap-grp">
+              <select id="ap-fsize" aria-label="Font size" title="Font size for the selected text">
+                <option value="">Size</option>
+                <option value="default">Default (Body px)</option>
+                <option value="10">10 px</option><option value="12">12 px</option><option value="14">14 px</option>
+                <option value="16">16 px</option><option value="18">18 px</option><option value="20">20 px</option>
+                <option value="24">24 px</option><option value="28">28 px</option><option value="32">32 px</option>
+                <option value="36">36 px</option>
+              </select>
             </span>
             <span class="ap-grp">
               <button type="button" data-cmd="insertUnorderedList" data-state="1" title="Bulleted list" aria-label="Bulleted list" aria-pressed="false">&bull;&#8201;List</button>
@@ -1329,6 +1340,8 @@ window.SPComponentKit = function (cfg) {
           if (/line-through/.test((st.textDecoration || '') + (st.textDecorationLine || ''))) inner = '<s>' + inner + '</s>';
           if (st.fontStyle === 'italic') inner = '<i>' + inner + '</i>';
           if (st.fontWeight === 'bold' || parseInt(st.fontWeight, 10) >= 600) inner = '<b>' + inner + '</b>';
+          var fpx = /^(\d+(?:\.\d+)?)px$/.exec(st.fontSize || '');
+          if (fpx) inner = '<span style="font-size:' + Math.round(+fpx[1]) + 'px; line-height:1.35;">' + inner + '</span>';
           return inner;
         }
         case 'a': {
@@ -1450,7 +1463,7 @@ window.SPComponentKit = function (cfg) {
     var HINT = note.textContent;
     ed.innerHTML = 'Effective Wednesday, April 8th, when creating an Escalate to Dispatch (ETD), we will warm transfer the customer to the National Field Support (NFS) team using the number provided in the alert on the ETRD screen in Agent OS. <a href="https://example.com/more-info">Click here for more information.</a>';
 
-    var bar = $('ap-bar'), lform = $('ap-linkform'), lurl = $('linkurl'), ltext = $('linktext'), lbtn = $('ap-link-btn'), lsel = $('ap-liststyle');
+    var bar = $('ap-bar'), lform = $('ap-linkform'), lurl = $('linkurl'), ltext = $('linktext'), lbtn = $('ap-link-btn'), lsel = $('ap-liststyle'), fsel = $('ap-fsize');
     var LIST_STYLES = {
       UL: [['disc', '\u25CF Dot'], ['circle', '\u25CB Circle'], ['square', '\u25A0 Square']],
       OL: [['decimal', '1, 2, 3'], ['lower-alpha', 'a, b, c'], ['upper-alpha', 'A, B, C'], ['lower-roman', 'i, ii, iii'], ['upper-roman', 'I, II, III']]
@@ -1461,7 +1474,12 @@ window.SPComponentKit = function (cfg) {
       while (n && n !== ed) { if (n.nodeType === 1 && re.test(n.nodeName)) return n; n = n.parentNode; }
       return null;
     }
-    function caretNode() { return saved ? saved.startContainer : null; }
+    function caretNode() {
+      if (!saved) return null;
+      var n = saved.startContainer;
+      if (n.nodeType === 1 && !saved.collapsed && n.childNodes[saved.startOffset]) n = n.childNodes[saved.startOffset];
+      return n;
+    }
 
     // Toolbar buttons show which formats are on at the cursor, like a word processor
     function syncState() {
@@ -1480,6 +1498,9 @@ window.SPComponentKit = function (cfg) {
         var cur = list.style.listStyleType || defaultListType(list);
         LIST_STYLES[list.nodeName].forEach(function (o) { lsel.add(new Option(o[1], o[0], false, o[0] === cur)); });
       }
+      var sz = null, sn = caretNode();
+      while (sn && sn !== ed) { if (sn.nodeType === 1 && sn.style && /px$/.test(sn.style.fontSize)) { sz = String(Math.round(parseFloat(sn.style.fontSize))); break; } sn = sn.parentNode; }
+      fsel.value = sz && fsel.querySelector('option[value="' + sz + '"]') ? sz : '';
       var a = closestIn(caretNode(), /^A$/);
       lbtn.innerHTML = a ? '&#128279;&#8201;Edit link' : '&#128279;&#8201;Link';
     }
@@ -1527,6 +1548,38 @@ window.SPComponentKit = function (cfg) {
       if (!b) return;
       if (b.hasAttribute('data-cmd')) exec(b.getAttribute('data-cmd'));
       else if (b.hasAttribute('data-list')) listLevel(b.getAttribute('data-list'));
+    });
+
+    // Font size: the browser marks the selection with <font size=7>, which is then swapped for a px span
+    fsel.addEventListener('change', function () {
+      var v = fsel.value;
+      if (!v) return;
+      var s = restore();
+      if (!s.rangeCount || s.isCollapsed) { say('Select the text you want to resize first.'); fsel.value = ''; return; }
+      try { document.execCommand('styleWithCSS', false, false); } catch (e) {}
+      document.execCommand('fontSize', false, '7');
+      var first = null, last = null;
+      [].slice.call(ed.querySelectorAll('font[size="7"]')).forEach(function (f) {
+        [].forEach.call(f.querySelectorAll('[style]'), function (x) { x.style.fontSize = ''; if (!x.getAttribute('style')) x.removeAttribute('style'); });
+        var span = document.createElement('span');
+        if (v !== 'default') span.style.fontSize = v + 'px';
+        if (f.getAttribute('color')) span.style.color = f.getAttribute('color');
+        while (f.firstChild) span.appendChild(f.firstChild);
+        f.parentNode.replaceChild(span, f);
+        // a span that sets nothing is just unwrapped
+        if (!span.getAttribute('style')) {
+          var fc = span.firstChild, lc = span.lastChild;
+          while (span.firstChild) span.parentNode.insertBefore(span.firstChild, span);
+          span.parentNode.removeChild(span);
+          if (fc) { first = first || fc; last = lc; }
+        } else { first = first || span; last = span; }
+      });
+      if (first && last) {
+        var r = document.createRange(); r.setStartBefore(first); r.setEndAfter(last);
+        s.removeAllRanges(); s.addRange(r); saved = r.cloneRange();
+      }
+      say(v === 'default' ? 'Size reset to the Body px setting.' : 'Size set to ' + v + ' px.');
+      syncState(); render();
     });
 
     lsel.addEventListener('change', function () {
