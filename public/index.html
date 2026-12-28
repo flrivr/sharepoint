@@ -143,6 +143,7 @@ button.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--
 #controls > .group { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; height: 100%; }
 #controls > .group.ap-g-text { grid-column: 1 / -1; order: 10; }
 #controls .ap-g-text .editor { min-height: 160px; }
+.head-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .ap-rte { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .ap-rte .ap-bar { gap: 4px 0; padding: 6px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
 .ap-rte .ap-linkform { padding: 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
@@ -169,7 +170,7 @@ header h1 .ver { display: inline-block; margin-left: 8px; padding: 2px 9px; bord
 <body>
 <div class="wrap">
   <header>
-    <h1>Alert Panel Builder <span class="ver" id="app-version" title="Version, deploy date, build number and commit">v1.9.0<span id="app-build"> &middot; __BUILD_INFO__</span></span></h1>
+    <h1>Alert Panel Builder <span class="ver" id="app-version" title="Version, deploy date, build number and commit">v1.10.0<span id="app-build"> &middot; __BUILD_INFO__</span></span></h1>
     <p>Tools for the Bridgeton Strong site: a gradient alert panel for a content web part, the header message script, and a message bar above the site header. Sample text is a placeholder to replace.</p>
   </header>
 
@@ -365,9 +366,11 @@ header h1 .ver { display: inline-block; margin-left: 8px; padding: 2px 9px; bord
       <section class="panel" aria-label="Generated code">
         <div class="head">
           <h2>HTML to paste</h2>
-          <button type="button" class="primary" id="copy">Copy HTML</button>
+          <span class="head-btns"><button type="button" id="out-load" title="Read the HTML in the box below back into the settings and Body text">Load into builder</button>
+          <button type="button" class="primary" id="copy">Copy HTML</button></span>
         </div>
-        <textarea class="code" id="out" readonly spellcheck="false" aria-label="Generated HTML"></textarea>
+        <p class="note">To edit a panel you made before, paste its HTML into this box. The settings and Body text fill in from it.</p>
+        <textarea class="code" id="out" spellcheck="false" aria-label="Generated HTML. Paste earlier alert panel HTML here to edit it."></textarea>
         <div class="status" id="status" role="status" aria-live="polite"></div>
         <ol class="steps">
           <li>On your SharePoint page, add a Text or Embed web part, or edit an existing content web part. If the body uses Insert elements (icon circles, buttons, callouts, stat cards), use an Embed or Script Editor web part: the Text web part strips their styling.</li>
@@ -1124,10 +1127,71 @@ window.SPComponentKit = function (cfg) {
     box.addEventListener('input', fire);
     box.addEventListener('change', fire);
     applyShows(box);
-    return { read: function () { return readCircle(sub); }, html: function (o) { return circleHtml(o || readCircle(sub)); } };
+    // Fill the fields back in from an icon circle this kit wrote earlier (used when pasting old HTML)
+    function load(el) {
+      var p = P + sub, st = el.getAttribute('style') || '';
+      var size = parseInt(el.style.width, 10) || d.size;
+      var g = /linear-gradient\(\s*135deg\s*,(.+)\)/i.exec(st), a = null, b = null;
+      if (g) { var cs = splitTop(g[1]); a = cssHex(cs[0]); b = cssHex(cs[1]); }
+      if (!b) b = cssHex(el.style.backgroundColor);
+      if (!a) a = b;
+      var fg = cssHex(el.style.color) || '#FFFFFF';
+      var svgEl = el.querySelector('svg'), img = el.querySelector('img');
+      var kind = svgEl ? 'icon' : img ? 'img' : 'num';
+      $(p + '-kind').value = kind;
+      if (kind === 'num') $(p + '-text').value = (el.textContent || '1').trim().slice(0, 4);
+      if (kind === 'img') $(p + '-img').value = img.getAttribute('src') || '';
+      if (kind === 'icon') {
+        var stroke = svgEl.getAttribute('stroke') || fg, want = svgEl.innerHTML.replace(/\s+/g, ' ').trim(), name = null;
+        GLYPHS.forEach(function (gl) {
+          if (name) return;
+          var t = document.createElement('div'); t.innerHTML = svg(gl[0], stroke, 10);
+          if (t.firstChild.innerHTML.replace(/\s+/g, ' ').trim() === want) name = gl[0];
+        });
+        var pk = $(p + '-icons');
+        if (name) {
+          pk.setAttribute('data-value', name);
+          [].forEach.call(pk.children, function (x) { x.setAttribute('aria-pressed', String(x.getAttribute('data-icon') === name)); });
+        }
+      }
+      var gsel = $(p + '-grad'), match = 'custom';
+      [].forEach.call(gsel.options, function (o) {
+        if (match !== 'custom' || o.value === 'custom') return;
+        var ab = gradColors(o.value);
+        if (a && b && ab[0].toUpperCase() === a && ab[1].toUpperCase() === b) match = o.value;
+      });
+      gsel.value = match;
+      if (a) $(p + '-a').value = a.toLowerCase();
+      if (b) $(p + '-b').value = b.toLowerCase();
+      $(p + '-size').value = size;
+      // a light circle turns a white glyph navy on its own, so load that back as white
+      $(p + '-fg').value = (fg === C.navy.toUpperCase() && a && b && (lum(a) + lum(b)) / 2 > 160 ? '#ffffff' : fg).toLowerCase();
+      $(p + '-sh').checked = /box-shadow/i.test(st);
+      applyShows(box);
+    }
+    return { read: function () { return readCircle(sub); }, html: function (o) { return circleHtml(o || readCircle(sub)); }, load: load };
+  }
+  // split "a, rgb(1,2,3), c" on the commas that are not inside brackets
+  function splitTop(str) {
+    var out = [], depth = 0, cur = '';
+    for (var i = 0; i < str.length; i++) {
+      var ch = str[i];
+      if (ch === '(') depth++; else if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+  function cssHex(c) {
+    c = (c || '').trim();
+    var m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(c);
+    if (m) return '#' + [m[1], m[2], m[3]].map(function (n) { return ('0' + (+n).toString(16)).slice(-2); }).join('').toUpperCase();
+    m = /^#?([0-9a-f]{6})$/i.exec(c); if (m) return '#' + m[1].toUpperCase();
+    m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c); if (m) return ('#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3]).toUpperCase();
+    return null;
   }
 
-  return { lockIcons: lockIcons, circleEditor: circleEditor };
+  return { lockIcons: lockIcons, circleEditor: circleEditor, splitTop: splitTop, cssHex: cssHex };
 };
 </script>
 <script>
@@ -1705,6 +1769,183 @@ window.SPComponentKit = function (cfg) {
     ed.addEventListener('blur', function () {});
     var apKit = SPComponentKit({ prefix: 'ap-', area: ed, say: say });
     circleEd = apKit.circleEditor($('circle-wrap'), 'hi', { size: 36, shadow: false, grad: 'g-hero-dark', icon: 'info' }, render);
+
+    // ----- Paste earlier alert panel HTML into "HTML to paste" to edit it again -----
+    function cssArg(str, fn) {   // the text inside fn( ... ), allowing brackets inside
+      var i = str.toLowerCase().indexOf(fn + '(');
+      if (i < 0) return null;
+      var depth = 0, start = i + fn.length + 1;
+      for (var j = start - 1; j < str.length; j++) {
+        if (str[j] === '(') depth++;
+        else if (str[j] === ')') { depth--; if (!depth) return str.slice(start, j); }
+      }
+      return null;
+    }
+    function px(v) { var n = parseFloat(v); return isNaN(n) ? null : Math.round(n); }
+    function sig(nodes) {   // drop empty text and leading/trailing line breaks
+      var a = [].filter.call(nodes, function (n) { return !(n.nodeType === 3 && !n.nodeValue.trim()) && n.nodeType !== 8; });
+      while (a.length && a[0].nodeName === 'BR') a.shift();
+      while (a.length && a[a.length - 1].nodeName === 'BR') a.pop();
+      return a;
+    }
+    function isCircle(n) {
+      if (!n || n.nodeType !== 1) return null;
+      if (n.getAttribute('data-spc') === 'icon') return n;
+      var c = n.querySelector && n.querySelector('[data-spc="icon"]');
+      if (c && n.nodeName === 'SPAN' && n.children.length === 1) return c;
+      if (n.nodeName === 'SPAN' && /50%/.test(n.style.borderRadius) && /gradient/i.test(n.getAttribute('style') || '')) return n;
+      return null;
+    }
+    function bodyHtml(nodes, fg, bs, lc) {
+      function walk(n) {
+        if (n.nodeType === 3) return esc(n.nodeValue);
+        if (n.nodeType !== 1 || /^(SCRIPT|STYLE|META|LINK)$/.test(n.nodeName)) return '';
+        if (n.hasAttribute('data-spc')) return n.outerHTML;
+        var t = n.nodeName, inner = '';
+        n.childNodes.forEach(function (c) { inner += walk(c); });
+        var col = apKit.cssHex(n.style.color);
+        switch (t) {
+          case 'BR': return '<br>';
+          case 'B': case 'STRONG': return '<b>' + inner + '</b>';
+          case 'I': case 'EM': return '<i>' + inner + '</i>';
+          case 'U': return '<u>' + inner + '</u>';
+          case 'S': case 'STRIKE': case 'DEL': return '<s>' + inner + '</s>';
+          case 'A': {
+            var h = safeHref(n.getAttribute('href'));
+            if (!h) return inner;
+            return '<a href="' + esc(h) + '"' + (col && col !== lc ? ' style="color:' + col + ';"' : '') + '>' + inner + '</a>';
+          }
+          case 'UL': case 'OL': {
+            var lt = n.style.listStyleType;
+            return '<' + t.toLowerCase() + (lt ? ' style="list-style-type:' + esc(lt) + ';"' : '') + '>' + inner + '</' + t.toLowerCase() + '>';
+          }
+          case 'LI': return '<li>' + inner + '</li>';
+          case 'DIV': case 'P': return '<div>' + inner + '</div>';
+          default: {   // SPAN, FONT and anything else: keep only color, size, bold, italic, underline, strikethrough
+            var st = n.getAttribute('style') || '', css = '';
+            if (t === 'FONT' && !col) col = apKit.cssHex(n.getAttribute('color'));
+            var fz = px(n.style.fontSize);
+            if (col && col !== fg) css += 'color:' + col + ';';
+            if (fz && /px/.test(n.style.fontSize) && fz !== bs) css += 'font-size:' + fz + 'px;';
+            if (/font-weight\s*:\s*(bold|[6-9]00)/i.test(st)) inner = '<b>' + inner + '</b>';
+            if (/font-style\s*:\s*italic/i.test(st)) inner = '<i>' + inner + '</i>';
+            if (/text-decoration[^;]*underline/i.test(st)) inner = '<u>' + inner + '</u>';
+            if (/text-decoration[^;]*line-through/i.test(st)) inner = '<s>' + inner + '</s>';
+            return css ? '<span style="' + css + '">' + inner + '</span>' : inner;
+          }
+        }
+      }
+      return nodes.map(walk).join('');
+    }
+
+    function importAlert(raw) {
+      var doc = new DOMParser().parseFromString(raw, 'text/html');
+      var outer = doc.querySelector('table'), inner = outer && outer.querySelector('table');
+      var td = inner && inner.querySelector('td');
+      if (!td) return 'That HTML is not an alert panel from this tool. Paste all of it, starting with <table.';
+      var K = apKit;
+
+      // gradient border
+      var g = cssArg(outer.getAttribute('style') || '', 'linear-gradient'), c1 = null, c2 = null;
+      if (g) {
+        var parts = K.splitTop(g);
+        if (parts.length >= 3) {
+          var d = parts[0].trim().toLowerCase();
+          if ([].some.call($('dir').options, function (o) { return o.value === d; })) $('dir').value = d;
+          c1 = K.cssHex(parts[1]); c2 = K.cssHex(parts[2]);
+        } else if (parts.length === 2) { c1 = K.cssHex(parts[0]); c2 = K.cssHex(parts[1]); }
+      }
+      if (!c1) c1 = c2 = K.cssHex(outer.style.backgroundColor);
+      if (c1) setColor('c1', c1);
+      if (c2) setColor('c2', c2);
+      var T = px(outer.getAttribute('cellpadding')); if (T !== null) $('thick').value = T;
+      var corner = { tl: px(outer.style.borderTopLeftRadius), tr: px(outer.style.borderTopRightRadius), br: px(outer.style.borderBottomRightRadius), bl: px(outer.style.borderBottomLeftRadius) };
+      var on = Object.keys(corner).filter(function (k) { return corner[k] > 0; }).sort().join(',');
+      $('corners').value = on === 'bl,tr' ? 'trbl' : on === 'br,tl' ? 'tlbr' : on === 'bl,br,tl,tr' ? 'all' : on ? 'all' : 'none';
+      var R = corner.tr || corner.tl || corner.br || corner.bl; if (R) $('radius').value = R;
+
+      // frame
+      var P = px(inner.getAttribute('cellpadding')); if (P !== null) $('pad').value = P;
+      var bg = K.cssHex(inner.style.backgroundColor); if (bg) setColor('bg', bg);
+      var fg = K.cssHex(td.style.color);
+
+      // icon, heading and body
+      var nodes = sig(td.childNodes), iconEl = null, headEl = null, left = false;
+      var first = nodes[0];
+      if (first && first.nodeName === 'TABLE') {
+        var cells = first.querySelectorAll('td');
+        if (cells.length === 2) { left = true; iconEl = sig(cells[0].childNodes)[0] || null; nodes = sig(cells[1].childNodes); }
+      }
+      if (!left) {
+        if (first && (first.nodeName === 'IMG' || isCircle(first))) { iconEl = first; nodes.shift(); }
+        var h = nodes[0];
+        if (h && h.nodeName === 'SPAN' && !h.hasAttribute('data-spc') && /font-weight\s*:\s*(bold|[6-9]00)/i.test(h.getAttribute('style') || '')) {
+          headEl = h; nodes = sig(nodes.slice(1));
+        }
+      }
+      var bs = null, bodyFg = null;
+      // the body sits in one sized wrapper (older versions: a span, with the link after it)
+      var w = nodes[0];
+      if (w && /^(DIV|SPAN)$/.test(w.nodeName) && !w.hasAttribute('data-spc') && w.style.fontSize) {
+        bs = px(w.style.fontSize); bodyFg = K.cssHex(w.style.color);
+        var rest = nodes.slice(1);
+        nodes = sig([].slice.call(w.childNodes).concat(rest));
+      }
+      fg = bodyFg || fg;
+      if (fg) setColor('fg', fg);
+      if (bs) $('bsize').value = bs;
+
+      var circ = isCircle(iconEl);
+      if (circ) {
+        sel.value = '__circle'; sel.dispatchEvent(new Event('change'));
+        circleEd.load(circ);
+      } else if (iconEl && iconEl.nodeName === 'IMG') {
+        var src = iconEl.getAttribute('src') || '', name = src.indexOf(BASE) === 0 ? decodeURIComponent(src.slice(BASE.length)) : '';
+        if (name && ICONS.indexOf(name) >= 0) sel.value = name;
+        else { sel.value = '__custom'; $('icon-url').value = src; }
+        sel.dispatchEvent(new Event('change'));
+        if (iconEl.getAttribute('width')) $('icon-w').value = px(iconEl.getAttribute('width'));
+        if (iconEl.getAttribute('height')) $('icon-h').value = px(iconEl.getAttribute('height'));
+      } else { sel.value = ''; sel.dispatchEvent(new Event('change')); }
+      $('layout').value = left ? 'left' : 'top';
+
+      if (headEl) {
+        $('heading').value = headEl.textContent.trim();
+        var hc = K.cssHex(headEl.style.color); if (hc) setColor('hc', hc);
+        var hs = px(headEl.style.fontSize); if (hs) $('hsize').value = hs;
+        $('hgrad').checked = /background-clip/i.test(headEl.getAttribute('style') || '');
+      } else if (!left) { $('heading').value = ''; }
+
+      var links = [].filter.call(td.querySelectorAll('a'), function (a) { return !a.closest('[data-spc]'); });
+      var lc = links.length ? K.cssHex(links[0].style.color) : null;
+      if (lc) setColor('lc', lc);
+      if (links.length) $('lnew').checked = links.some(function (a) { return a.getAttribute('target') === '_blank'; });
+
+      ed.innerHTML = bodyHtml(nodes, fg, bs, lc || hex($('lc-hex').value, '#005EFF'));
+      apKit.lockIcons(ed);
+      saved = null;
+      render();
+      return '';
+    }
+
+    var outBox = $('out');
+    function loadFrom(text) {
+      var err = importAlert(text);
+      $('status').textContent = err || 'Loaded. Every setting and the Body text now match the pasted HTML, so you can edit them and copy the HTML again.';
+      if (err) outBox.value = text;
+    }
+    outBox.addEventListener('paste', function (e) {
+      var cd = e.clipboardData; if (!cd) return;
+      var t = cd.getData('text/plain') || '', h = cd.getData('text/html') || '';
+      // HTML source copied as text, or a panel copied straight off a SharePoint page
+      var src = /<table/i.test(t) ? t : /<table/i.test(h) ? h : t;
+      e.preventDefault();
+      loadFrom(src);
+    });
+    outBox.addEventListener('input', function () {
+      $('status').textContent = 'Click "Load into builder" to apply your changes, or paste a whole panel to load it straight away.';
+    });
+    $('out-load').addEventListener('click', function () { loadFrom(outBox.value); });
   })();
   (function buildGrid() {
     var g = $('icon-grid');
